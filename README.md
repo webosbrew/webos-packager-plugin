@@ -12,6 +12,7 @@ import { hoc } from '@webosbrew/webos-packager-plugin';
 export default hoc({
 	id: 'org.acme.product',
 	version: '1.0.0',
+	architecture: 'arm', // optional, defaults to 'all'
 	options: {
 		// if you want to publish app in homebrew channel repo
 		emitManifest: true,

@@ -99,7 +99,7 @@ export class IPKBuilder {
 			Version: this.metadata.version,
 			Section: 'misc',
 			Priority: 'optional',
-			Architecture: 'all',
+			Architecture: this.metadata.architecture ?? 'all',
 			'webOS-Package-Format-Version': 2,
 			...overrides,
 		};

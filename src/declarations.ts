@@ -29,6 +29,7 @@ export type Namespace = {
 export type PackageMetadata = {
 	id: string;
 	version: string;
+	architecture?: string;
 };
 
 export type ControlSection = Record<

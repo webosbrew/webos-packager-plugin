@@ -73,7 +73,8 @@ class AssetPackagerPlugin extends AssetPlugin {
 			this.builder.addEntries(namespace, map);
 		}
 
-		const filename = this.options?.filename ?? `${this.metadata.id}_${this.metadata.version}_all.ipk`;
+		const { id, version, architecture = 'all' } = this.metadata;
+		const filename = this.options?.filename ?? `${id}_${version}_${architecture}.ipk`;
 		const buffer = await this.builder.buffer();
 
 		compilation.emitAsset(filename, new sources.RawSource(buffer));
@@ -165,6 +166,7 @@ export const hoc =
 				{
 					id: definition.id,
 					version: definition.version,
+					architecture: definition.architecture,
 				},
 			);
 
