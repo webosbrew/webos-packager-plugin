@@ -1,6 +1,6 @@
 import { join } from 'path';
 
-import { Configuration } from 'webpack';
+import type { Configuration } from 'webpack';
 
 import { WebOSPackagerPlugin } from '../src';
 

@@ -1,19 +1,18 @@
 import type { Compiler, Compilation, Configuration } from 'webpack';
 
-export type WebpackEnvironment<Argv extends Record<string, any>> = Argv;
+export type WebpackEnvironment<Argv extends object> = Argv;
 
-export type WebpackArgv<Argv extends Record<string, any>> = Partial<Pick<Configuration, 'mode'>> & {
+export type WebpackArgv<Argv extends object> = Partial<Pick<Configuration, 'mode'>> & {
 	env: WebpackEnvironment<Argv>;
 };
 
-type WebpackConfigurationFn<
-	Flavor extends Record<string, any>,
-	Argv extends Record<string, any>,
-> = (env: WebpackEnvironment<Argv>, argv: WebpackArgv<Argv>) => Configuration & Flavor;
+type WebpackConfigurationFn<Flavor extends object, Argv extends object> = (
+	env: WebpackEnvironment<Argv>,
+	argv: WebpackArgv<Argv>,
+) => Configuration & Flavor;
 
-type Config<Flavor extends Record<string, any>> =
-	| (Configuration & Flavor)
-	| WebpackConfigurationFn<Flavor, {}>;
+type Config<Flavor extends object> =
+	(Configuration & Flavor) | WebpackConfigurationFn<Flavor, Record<never, never>>;
 
 export type Plugin = {
 	apply(compiler: Compiler): void;
@@ -33,7 +32,12 @@ export type PackageMetadata = {
 };
 
 export type ControlSection = Record<
-	'Package' | 'Version' | 'Section' | 'Priority' | 'Architecture' | 'webOS-Package-Format-Version',
+	| 'Package'
+	| 'Version'
+	| 'Section'
+	| 'Priority'
+	| 'Architecture'
+	| 'webOS-Package-Format-Version',
 	string | number
 >;
 
@@ -51,10 +55,12 @@ type HomebrewManifest = {
 	type?: 'web' | 'native';
 };
 
-type MaybeHomebrewOptionsMixin = { emitManifest?: false; } | {
-	emitManifest: true;
-	manifest: HomebrewManifest;
-};
+type MaybeHomebrewOptionsMixin =
+	| { emitManifest?: false }
+	| {
+			emitManifest: true;
+			manifest: HomebrewManifest;
+	  };
 
 export type PackagerOptions = MaybeHomebrewOptionsMixin & {
 	filename?: string;

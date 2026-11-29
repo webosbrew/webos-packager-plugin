@@ -1,10 +1,9 @@
 import { createHash } from 'crypto';
 
-import { Compilation, sources, type Compiler } from 'webpack';
+import { Compilation, sources } from 'webpack';
+import type { Compiler, Configuration } from 'webpack';
 
-import { IPKBuilder } from './ipk';
-import { Deferred } from './utils';
-
+import { AssetHookPlugin, AssetPlugin } from './asset-hook';
 import type {
 	FlavoredConfig,
 	HOCDefinition,
@@ -12,70 +11,45 @@ import type {
 	PackageMetadata,
 	PackagerOptions,
 	Plugin,
-	HookDeferredValue,
 	WebpackArgv,
 	WebpackEnvironment,
 } from './declarations';
+import { IPKBuilder } from './ipk';
 
 export type { FlavoredConfig } from './declarations';
-
-abstract class AssetPlugin implements Plugin {
-	protected readonly abstract pluginName: string;
-
-	protected constructor(private readonly stage: number) {}
-
-	protected abstract hook(compilation: Compilation): Promise<void> | void;
-
-	public apply(compiler: Compiler) {
-		compiler.hooks.thisCompilation.tap(this.pluginName, compilation => {
-			compilation.hooks.processAssets.tapPromise(
-				{
-					name: this.pluginName,
-					stage: this.stage,
-				},
-				async () => await this.hook(compilation),
-			);
-		});
-	}
-}
 
 class AssetPackagerPlugin extends AssetPlugin {
 	protected pluginName = 'AssetPackagerPlugin';
 
-	private promises: PromiseLike<HookDeferredValue>[] = [];
-	private builder: IPKBuilder;
+	private readonly hooks: AssetHookPlugin[] = [];
 
 	public constructor(
 		private readonly options: PackagerOptions | null,
 		private readonly metadata: PackageMetadata,
 	) {
 		super(Compilation.PROCESS_ASSETS_STAGE_OPTIMIZE_TRANSFER);
-
-		this.builder = new IPKBuilder(metadata);
 	}
 
-	public register(promise: PromiseLike<HookDeferredValue>) {
-		this.promises.push(promise);
+	public register(hook: AssetHookPlugin) {
+		this.hooks.push(hook);
 	}
 
 	protected async hook(compilation: Compilation) {
-		const compilations = await Promise.all(this.promises);
+		if (compilation.getErrors().length) {
+			return;
+		}
 
-		for await (const { namespace, assets } of compilations) {
-			const map = Object.entries(assets).reduce(
-				(accumulator, [path, asset]) => ({
-					...accumulator,
-					[path]: asset.buffer(),
-				}),
-				{} as Record<string, Buffer>,
-			);
-
-			this.builder.addEntries(namespace, map);
+		const builder = new IPKBuilder(this.metadata);
+		for (const { namespace, assets } of this.hooks) {
+			if (!assets) {
+				return;
+			}
+			builder.addEntries(namespace, assets);
 		}
 
 		const { id, version, architecture = 'all' } = this.metadata;
 		const filename = this.options?.filename ?? `${id}_${version}_${architecture}.ipk`;
-		const buffer = await this.builder.buffer();
+		const buffer = await builder.buffer();
 
 		compilation.emitAsset(filename, new sources.RawSource(buffer));
 
@@ -92,7 +66,7 @@ class AssetPackagerPlugin extends AssetPlugin {
 		}
 	}
 
-	private createManifestAsset(fileInfo: { ipkUrl: string, ipkHash: { sha256: string } }) {
+	private createManifestAsset(fileInfo: { ipkUrl: string; ipkHash: { sha256: string } }) {
 		if (!this.options?.emitManifest) {
 			throw new TypeError('createManifestAsset: type guard');
 		}
@@ -108,31 +82,18 @@ class AssetPackagerPlugin extends AssetPlugin {
 		} = this.options.manifest;
 
 		const manifest = {
-			id, version, type, title, appDescription, iconUrl, sourceUri, rootRequired, ...fileInfo,
+			id,
+			version,
+			type,
+			title,
+			appDescription,
+			iconUrl,
+			sourceUri,
+			rootRequired,
+			...fileInfo,
 		};
 
 		return new sources.RawSource(JSON.stringify(manifest, null, '\t'));
-	}
-}
-
-class AssetHookPlugin extends AssetPlugin {
-	protected pluginName = 'AssetHookPlugin';
-
-	private deferred = new Deferred<HookDeferredValue>();
-
-	public constructor(private readonly namespace: Namespace) {
-		super(Compilation.PROCESS_ASSETS_STAGE_SUMMARIZE);
-	}
-
-	public get promise() {
-		return this.deferred.promise;
-	}
-
-	protected hook(compilation: Compilation) {
-		this.deferred.resolve({
-			namespace: this.namespace,
-			assets: compilation.assets,
-		});
 	}
 }
 
@@ -144,7 +105,7 @@ export class WebOSPackagerPlugin implements Plugin {
 		this.packager = new AssetPackagerPlugin(options, options);
 		this.hook = new AssetHookPlugin(options);
 
-		this.packager.register(this.hook.promise);
+		this.packager.register(this.hook);
 	}
 
 	public apply(compiler: Compiler) {
@@ -154,41 +115,59 @@ export class WebOSPackagerPlugin implements Plugin {
 }
 
 export const hoc =
-	<E extends Record<string, any> = {}>(definition: HOCDefinition) =>
-		(...argv: [WebpackEnvironment<E>, WebpackArgv<E>]) => {
-			const invoke = (config: FlavoredConfig) =>
-				Object.defineProperties(typeof config === 'function' ? config(...argv) : config, {
-					id: { enumerable: false },
-				});
+	<E extends object = Record<never, never>>(definition: HOCDefinition) =>
+	(...argv: [WebpackEnvironment<E>, WebpackArgv<E>]) => {
+		const invoke = (config: FlavoredConfig): Configuration & { id: string } => {
+			const resolved = typeof config === 'function' ? config(...argv) : config;
 
-			const packager = new AssetPackagerPlugin(
-				definition.options ?? null,
-				{
-					id: definition.id,
-					version: definition.version,
-					architecture: definition.architecture,
-				},
+			return Object.defineProperty(
+				{ ...resolved, id: resolved.id, plugins: resolved.plugins?.slice() },
+				'id',
+				{ enumerable: false },
 			);
-
-			const app = invoke(definition.app);
-			const hook = new AssetHookPlugin({ id: app.id, type: 'app' });
-
-			app.plugins ??= [];
-			app.plugins.push(packager, hook);
-
-			packager.register(hook.promise);
-
-			const services = definition.services?.map(service => {
-				const svc = invoke(service);
-				const hook = new AssetHookPlugin({ id: svc.id, type: 'service' });
-
-				svc.plugins ??= [];
-				svc.plugins.push(hook);
-
-				packager.register(hook.promise);
-
-				return svc;
-			});
-
-			return [app, ...(services ?? [])];
 		};
+
+		const packager = new AssetPackagerPlugin(definition.options ?? null, {
+			id: definition.id,
+			version: definition.version,
+			architecture: definition.architecture,
+		});
+
+		const app = invoke(definition.app);
+		const hook = new AssetHookPlugin({ id: app.id, type: 'app' });
+
+		app.plugins ??= [];
+		app.plugins.push(packager, hook);
+
+		packager.register(hook);
+
+		const services = definition.services?.map(invoke) ?? [];
+		const names = new Set([app, ...services].map(config => config.name));
+		const dependencies = new Set(app.dependencies);
+
+		for (const svc of services) {
+			if (svc.name === undefined) {
+				svc.name = svc.id;
+				let suffix = 1;
+				while (names.has(svc.name)) {
+					svc.name = `${svc.id}-${suffix}`;
+					suffix++;
+				}
+				names.add(svc.name);
+			}
+
+			dependencies.add(svc.name);
+
+			const hook = new AssetHookPlugin({ id: svc.id, type: 'service' }, true);
+
+			svc.plugins ??= [];
+			svc.plugins.push(hook);
+
+			packager.register(hook);
+		}
+		if (services.length) {
+			app.dependencies = [...dependencies];
+		}
+
+		return [app, ...services];
+	};

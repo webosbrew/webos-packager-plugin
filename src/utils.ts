@@ -3,7 +3,7 @@ import { dirname } from 'path/posix';
 export class Deferred<T> {
 	public promise: Promise<T>;
 	public resolve!: (value: T | PromiseLike<T>) => void;
-	public reject!: (reason?: any) => void;
+	public reject!: (reason?: unknown) => void;
 
 	public constructor() {
 		this.promise = new Promise((resolve, reject) => {

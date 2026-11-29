@@ -1,12 +1,12 @@
-import { constants, createGzip } from 'zlib';
 import { dirname, join } from 'path/posix';
+import { constants, createGzip } from 'zlib';
 
-import { Pack, pack } from 'tar-stream';
+import { pack } from 'tar-stream';
+import type { Pack } from 'tar-stream';
 
 import { ArWriter } from './ar';
-import { getDirectoryParents } from './utils';
-
 import type { ControlSection, Namespace, PackageMetadata } from './declarations';
+import { getDirectoryParents } from './utils';
 
 const NAMESPACE_MAP: Record<Namespace['type'], string> = {
 	app: 'applications',
@@ -23,6 +23,7 @@ export class IPKBuilder {
 		app: new Set(),
 		service: new Set(),
 	};
+
 	private readonly createdParents = new Set<string>();
 
 	public constructor(private readonly metadata: PackageMetadata) {
@@ -71,10 +72,7 @@ export class IPKBuilder {
 			return false;
 		}
 
-		return (
-			buffer.readUInt32BE() === ELF_MAGIC ||
-			buffer.readUInt16BE() === SHEBANG_MAGIC
-		);
+		return buffer.readUInt32BE() === ELF_MAGIC || buffer.readUInt16BE() === SHEBANG_MAGIC;
 	}
 
 	private async collectTarball(packer: Pack): Promise<Buffer> {
