@@ -76,8 +76,8 @@ class AssetPackagerPlugin extends AssetPlugin {
 			type = 'web',
 			title,
 			description: appDescription,
-			iconUrl,
-			sourceUrl: sourceUri,
+			iconUrl: iconUri,
+			sourceUrl,
 			rootRequired = false,
 		} = this.options.manifest;
 
@@ -87,8 +87,8 @@ class AssetPackagerPlugin extends AssetPlugin {
 			type,
 			title,
 			appDescription,
-			iconUrl,
-			sourceUri,
+			iconUri,
+			sourceUrl,
 			rootRequired,
 			...fileInfo,
 		};
