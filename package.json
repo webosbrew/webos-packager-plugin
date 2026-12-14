@@ -4,7 +4,10 @@
 	"description": "Pack applications for webOS on the fly.",
 	"license": "MIT",
 	"main": "dist/index.js",
-	"repository": "github:webosbrew/webos-packager-plugin",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/webosbrew/webos-packager-plugin.git"
+	},
 	"maintainers": [
 		"kitsuned"
 	],
