@@ -3,18 +3,24 @@ name: Publish to registry
 on:
   release:
     types: [ created ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # npm trusted publishing (OIDC)
 
 jobs:
   publish-npm:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-node@v3
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: 18
+          # Trusted publishing needs npm >= 11.5.1; Node 24 ships npm 11.
+          node-version: 24
           registry-url: https://registry.npmjs.org/
       - run: yarn install --frozen-lockfile
       - run: yarn build
-      - run: yarn publish
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_AUTOMATION_TOKEN }}
+      # yarn v1 cannot authenticate with OIDC, so publish with the npm CLI.
+      # No token: npm exchanges the GitHub OIDC token for a short-lived publish credential.
+      - run: npm publish --access public
